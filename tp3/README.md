@@ -1,6 +1,6 @@
 # TP3 --- MapReduce : Premier traitement distribué
 
-**FST-SBZ --- A.U. 2026-2027 --- 2ème MRSI**
+**FST-SBZ --- A.U. 2026-2027 --- 3ème MRSI**
 
 **Dr. -Ing. Houda BENALI**
 
@@ -43,43 +43,22 @@ Aucun nouveau conteneur ni fichier `compose.yaml` spécifique au TP3
 n'est nécessaire : le cluster existant est simplement étendu pour
 permettre l'exécution des applications MapReduce sur YARN.
 
-# Partie A --- Comprendre MapReduce
+# Partie A --- Préparer Hadoop Streaming pour Job Python
 
-Au TP2, HDFS permettait de stocker les données. Ici, nous ajoutons le
-calcul distribué :
+Depuis la racine du dépôt, copiez les scripts :
 
-``` text
-HDFS → Mapper → Shuffle/Sort → Reducer → HDFS
+``` bash
+docker cp tp3/scripts/status_mapper.py hadoop-namenode:/tmp/status_mapper.py
+docker cp tp3/scripts/status_reducer.py hadoop-namenode:/tmp/status_reducer.py
+docker cp tp3/scripts/ip_mapper.py hadoop-namenode:/tmp/ip_mapper.py
 ```
 
-### Exemple
+Puis :
 
-Pour les logs, un Mapper peut produire :
-
-``` text
-404    1
-404    1
-200    1
-500    1
+``` bash
+docker exec hadoop-namenode chmod +x   /tmp/status_mapper.py   /tmp/status_reducer.py   /tmp/ip_mapper.py
 ```
 
-puis le Shuffle/Sort regroupe :
-
-``` text
-200    [1]
-404    [1,1]
-500    [1]
-```
-
-et le Reducer produit :
-
-``` text
-200    1
-404    2
-500    1
-```
-
-# Partie B --- Préparer Hadoop Streaming
 
 Entrez dans le NameNode :
 
@@ -100,51 +79,7 @@ export STREAMING_JAR=$(ls /opt/hadoop/share/hadoop/tools/lib/hadoop-streaming*.j
 echo "$STREAMING_JAR"
 ```
 
-Depuis la racine du dépôt, copiez les scripts :
-
-``` bash
-docker cp tp3/scripts/status_mapper.py hadoop-namenode:/tmp/status_mapper.py
-docker cp tp3/scripts/status_reducer.py hadoop-namenode:/tmp/status_reducer.py
-docker cp tp3/scripts/ip_mapper.py hadoop-namenode:/tmp/ip_mapper.py
-```
-
-Puis :
-
-``` bash
-docker exec hadoop-namenode chmod +x   /tmp/status_mapper.py   /tmp/status_reducer.py   /tmp/ip_mapper.py
-```
-
-# Partie C --- Tester Mapper et Reducer séparément
-
-## C1. Tester le Mapper
-
-``` bash
-echo '10.0.0.13 - - [12/Mar/2026:09:03:41 +0000] "GET /products/99 HTTP/1.1" 404 721 "-" "Mozilla/5.0"' | /tmp/status_mapper.py
-```
-
-### Question 1
-
-Quelle sortie obtenez-vous ?
-
-### Question 2
-
-Pourquoi le Mapper ne calcule-t-il pas directement le total des `404` ?
-
-## C2. Tester le Reducer
-
-``` bash
-printf '404\t1\n404\t1\n404\t1\n' | /tmp/status_reducer.py
-```
-
-### Question 3
-
-Quelle sortie obtenez-vous ?
-
-### Question 4
-
-Quelle opération réalise le Reducer ?
-
-# Partie D --- Premier job MapReduce
+# Partie B --- Premier job MapReduce
 
 Vérifiez les données :
 
@@ -153,7 +88,7 @@ hdfs dfs -ls /user/<nom>/raw
 hdfs dfs -cat /user/<nom>/raw/access.log | head
 ```
 
-### Question 5
+### Question 1
 
 Le job lit-il le fichier depuis le disque local du NameNode ou depuis HDFS ?
 
@@ -172,7 +107,7 @@ Si nécessaire :
 hdfs dfs -rm -r /user/<nom>/mr-output/status
 ```
 
-### Question 6
+### Question 2
 
 Pourquoi Hadoop refuse-t-il normalement d'écrire dans un répertoire de sortie déjà existant ?
 
@@ -194,26 +129,15 @@ hdfs dfs -ls /user/<nom>/mr-output/status
 hdfs dfs -cat /user/<nom>/mr-output/status/part-*
 ```
 
-### Question 7
+### Question 3
 
 Pourquoi la sortie est-elle un répertoire et non un fichier unique ?
 
-### Question 8
+### Question 4
 
 Que représentent les fichiers `part-*` ?
 
-# Partie E --- Comprendre Shuffle et le nombre de Reducers
-
-Pour les statuts :
-
-``` text
-200 200 404 500 404 200
-```
-
-### Question 9
-
-Complétez le résultat du Mapper. Complétez le regroupement Shuffle/Sort.
-Complétez le résultat du Reducer.
+# Partie C --- Changer le nombre de Reducers
 
 Supprimez l'ancienne sortie :
 
@@ -239,54 +163,11 @@ Puis :
 hdfs dfs -ls /user/<nom>/mr-output/status
 ```
 
-### Question 10
+### Question 5
 
 Combien de `part-*` observez-vous ?
 
-# Partie F --- Deuxième traitement : requêtes par IP
-
-Cette fois, nous voulons :
-
-``` text
-IP → nombre de requêtes
-```
-
-Le Mapper `ip_mapper.py` produit :
-
-``` text
-10.0.0.13    1
-```
-
-Testez-le :
-
-``` bash
-echo '10.0.0.13 - - [12/Mar/2026:09:03:41 +0000] "GET /products/99 HTTP/1.1" 404 721 "-" "Mozilla/5.0"' | /tmp/ip_mapper.py
-```
-
-Supprimez une ancienne sortie **si nécessaire** :
-
-``` bash
-hdfs dfs -rm -r /user/<nom>/mr-output/by-ip
-```
-
-Lancez :
-
-``` bash
-hadoop jar "$STREAMING_JAR" \
-  -files /tmp/ip_mapper.py,/tmp/status_reducer.py \
-  -input /user/hoda/raw/access.log \
-  -output /user/hoda/mr-output/by-ip \
-  -mapper "python3 ip_mapper.py" \
-  -reducer "python3 status_reducer.py"
-```
-
-Affichez :
-
-``` bash
-hdfs dfs -cat /user/<nom>/mr-output/by-ip/part-*
-```
-
-# Partie G --- Compteurs et diagnostic
+# Partie D --- Compteurs et diagnostic
 
 Après un job, observez les compteurs affichés dans le terminal,
 notamment :
@@ -297,14 +178,14 @@ notamment :
 -   sorties du Reducer ;
 -   octets lus/écrits.
 
-# Partie H --- Mini-défi : Développer une application Java MapReduce
+# Partie E --- Mini-défi : Développer une application Java MapReduce
 
 Dans cette partie, vous allez développer une application MapReduce en
 Java en utilisant directement l'API Hadoop. Cette application ne
 nécessite pas Hadoop Streaming : elle sera compilée sous forme de
 fichier JAR puis exécutée avec `hadoop jar`.
 
-## H1. Besoin fonctionnel
+## E1. Besoin fonctionnel
 
 À partir du fichier `/user/<nom>/raw/access.log`, développer une
 application qui calcule le nombre de requêtes correspondant aux trois
@@ -324,7 +205,7 @@ Le résultat attendu est de la forme :
 500    nombre
 ```
 
-## H2. Concevoir l'application MapReduce
+## E2. Concevoir l'application MapReduce
 
 L'application doit comporter les composants suivants :
 
@@ -362,7 +243,7 @@ d'erreur étudiés, à l'aide de `setNumReduceTasks(3)`.
 - Le nombre de Reducers ne garantit pas, à lui seul, qu'un code HTTP sera affecté à un
 Reducer précis. La répartition dépend du Partitioner utilisé. La répartition personnalisée fera l'objet de la question facultative.
 
-## H3. Implémentation et exécution
+## E3. Implémentation et exécution
 
 1.  Créer un projet Java utilisant l'API Hadoop MapReduce.
 2.  Implémenter les classes nécessaires à l'exécution du job.
@@ -394,18 +275,18 @@ hdfs dfs -rm -r /user/<nom>/mr-output/errors
 
 ### Questions
 
-**Question 11.** Quel est le rôle du Mapper dans cette application ?
+**Question 6.** Quel est le rôle du Mapper dans cette application ?
 
-**Question 12.** Pourquoi le Combiner permet-il de réduire le volume de données transférées pendant le Shuffle ?
+**Question 7.** Pourquoi le Combiner permet-il de réduire le volume de données transférées pendant le Shuffle ?
 
-**Question 13.** Pourquoi peut-on utiliser une opération de somme dans le Combiner sans modifier le résultat final ?
+**Question 8.** Pourquoi peut-on utiliser une opération de somme dans le Combiner sans modifier le résultat final ?
 
-**Question 14.** Combien de fichiers `part-r-*` sont normalement générés avec trois Reducers ? Que représente chacun de ces fichiers ? Les trois fichiers contiennent-ils nécessairement chacun un code HTTP différent ?
+**Question 9.** Combien de fichiers `part-r-*` sont normalement générés avec trois Reducers ? Que représente chacun de ces fichiers ? Les trois fichiers contiennent-ils nécessairement chacun un code HTTP différent ?
 Justifiez.
 
 ------------------------------------------------------------------------
 
-## Partie I --- Question facultative à réaliser à la maison : Personnaliser la répartition avec un Partitioner
+## Partie F --- Question facultative à réaliser à la maison : Personnaliser la répartition avec un Partitioner
 
 On souhaite maintenant étudier une autre règle de répartition des
 couples clé/valeur, en utilisant **deux Reducers** :
@@ -428,8 +309,7 @@ personnalisé.
 
 ### Questions facultatives
 
-**Question 15.** Pourquoi faut-il utiliser un Partitioner personnalisé pour garantir cette répartition ?
+**Question 10.** Pourquoi faut-il utiliser un Partitioner personnalisé pour garantir cette répartition ?
 
-**Question 16.** Que pourrait-il se passer si vous conserviez le Partitioner par défaut de Hadoop ?
+**Question 11.** Que pourrait-il se passer si vous conserviez le Partitioner par défaut de Hadoop ?
 
-**Question 17.** Quel est le contenu de chacun des deux fichiers `part-r-*` ? Expliquez pourquoi les codes `4xx` et `5xx` sont séparés.
