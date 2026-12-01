@@ -2,7 +2,7 @@
 <configuration>
 <property>
     <name>yarn.resourcemanager.hostname</name>
-    <value>namenode</value>
+    <value>nn1</value>
 </property>
 
 <property>
