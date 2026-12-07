@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<configuration>
+<!-- ResourceManager hostname pour le réseau Docker -->
+<property>
+    <name>yarn.resourcemanager.hostname</name>
+    <value>nn1</value>
+</property>
+
+<!-- Adresse d'écoute Web du ResourceManager -->
+<property>
+    <name>yarn.resourcemanager.webapp.address</name>
+    <value>0.0.0.0:8088</value>
+</property>
+
+<property>
+    <name>yarn.web-proxy.address</name>
+    <value>nn1:8088</value>
+</property>
+
+<property>
+    <name>yarn.nodemanager.aux-services</name>
+    <value>mapreduce_shuffle</value>
+</property>
+
+<property>
+    <name>yarn.nodemanager.aux-services.mapreduce_shuffle.class</name>
+    <value>org.apache.hadoop.mapred.ShuffleHandler</value>
+</property>
+
+</configuration>
